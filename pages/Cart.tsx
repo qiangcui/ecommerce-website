@@ -34,7 +34,7 @@ const Cart = () => {
           <div className="flex-1 bg-white rounded-xl shadow-sm overflow-hidden">
             <div className="p-6 space-y-6">
               {cart.map(item => (
-                <div key={item.id} className="flex flex-col sm:flex-row gap-6 pb-6 border-b border-gray-100 last:border-0 last:pb-0">
+                <div key={item.cartItemId ?? item.slug ?? item.id} className="flex flex-col sm:flex-row gap-6 pb-6 border-b border-gray-100 last:border-0 last:pb-0">
                   <div className="w-full sm:w-24 h-24 bg-gray-100 rounded-lg overflow-hidden shrink-0">
                     <img src={item.image} alt={item.name} className="w-full h-full object-cover" />
                   </div>
@@ -46,12 +46,17 @@ const Cart = () => {
                         <p className="font-bold text-primary">${(item.price * item.quantity).toFixed(2)}</p>
                       </div>
                       <p className="text-sm text-gray-500">{item.category}</p>
+                      {(item.bookingDate || item.bookingTimeSlot) && (
+                        <p className="text-sm text-gray-600 mt-1">
+                          {[item.bookingDate, item.bookingTimeSlot].filter(Boolean).join(' • ')}
+                        </p>
+                      )}
                     </div>
                     
                     <div className="flex justify-between items-center mt-4">
                       <div className="flex items-center gap-3 bg-gray-50 rounded-lg p-1">
                         <button
-                          onClick={() => updateQuantity(item.id, item.quantity - 1)}
+                          onClick={() => updateQuantity(item.cartItemId ?? item.id, item.quantity - 1)}
                           className="p-1 hover:bg-white rounded shadow-sm transition-colors text-gray-600"
                           disabled={item.quantity <= 1}
                         >
@@ -59,7 +64,7 @@ const Cart = () => {
                         </button>
                         <span className="text-sm font-semibold w-8 text-center">{item.quantity}</span>
                         <button
-                          onClick={() => updateQuantity(item.id, item.quantity + 1)}
+                          onClick={() => updateQuantity(item.cartItemId ?? item.id, item.quantity + 1)}
                           className="p-1 hover:bg-white rounded shadow-sm transition-colors text-gray-600"
                         >
                           <Plus className="h-4 w-4" />
@@ -67,7 +72,7 @@ const Cart = () => {
                       </div>
                       
                       <button
-                        onClick={() => removeFromCart(item.id)}
+                        onClick={() => removeFromCart(item.cartItemId ?? item.id)}
                         className="text-red-500 hover:text-red-700 text-sm flex items-center gap-1 font-medium transition-colors"
                       >
                         <Trash2 className="h-4 w-4" /> Remove

@@ -1,6 +1,6 @@
 
 import React from 'react';
-import { HashRouter, Routes, Route, useLocation, Navigate } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, useLocation, Navigate } from 'react-router-dom';
 import { CartProvider } from './context/CartContext';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import Header from './components/Header';
@@ -22,6 +22,7 @@ import Checkout from './pages/Checkout';
 import Booking from './pages/Booking';
 import Contact from './pages/Contact';
 import Login from './pages/Login';
+import Signup from './pages/Signup';
 import CustomerDashboard from './pages/CustomerDashboard';
 import MerchantDashboard from './pages/MerchantDashboard';
 
@@ -36,16 +37,20 @@ const ScrollToTop = () => {
 };
 
 // Route Guards
-const ProtectedRoute = ({ children, allowedRole }: { children?: React.ReactNode, allowedRole?: 'customer' | 'merchant' }) => {
+const ProtectedRoute = ({ children, allowedRole }: { children?: React.ReactNode, allowedRole?: 'admin' | 'customer' | 'merchant' | ('admin' | 'merchant')[] }) => {
   const { user } = useAuth();
   
   if (!user) {
     return <Navigate to="/login" replace />;
   }
 
-  if (allowedRole && user.role !== allowedRole) {
-    // Redirect to the correct dashboard if role mismatches
-    return <Navigate to={user.role === 'merchant' ? '/dashboard/merchant' : '/dashboard/customer'} replace />;
+  if (allowedRole) {
+    const allowed = Array.isArray(allowedRole) ? allowedRole : [allowedRole];
+    if (!allowed.includes(user.role)) {
+      // Redirect to the correct dashboard if role mismatches
+      if (user.role === 'admin' || user.role === 'merchant') return <Navigate to="/dashboard/merchant" replace />;
+      return <Navigate to="/dashboard/customer" replace />;
+    }
   }
 
   return <>{children}</>;
@@ -83,7 +88,7 @@ const App = () => {
   return (
     <AuthProvider>
       <CartProvider>
-        <HashRouter>
+        <BrowserRouter>
           <ScrollToTop />
           <Layout>
             <Routes>
@@ -104,6 +109,7 @@ const App = () => {
               <Route path="/booking/:type" element={<Booking />} />
               <Route path="/contact" element={<Contact />} />
               <Route path="/login" element={<Login />} />
+              <Route path="/signup" element={<Signup />} />
               
               {/* Protected Routes */}
               <Route 
@@ -116,8 +122,8 @@ const App = () => {
               />
               <Route 
                 path="/dashboard/merchant" 
-                element={
-                  <ProtectedRoute allowedRole="merchant">
+                  element={
+                  <ProtectedRoute allowedRole={['admin', 'merchant']}>
                     <MerchantDashboard />
                   </ProtectedRoute>
                 } 
@@ -127,7 +133,7 @@ const App = () => {
               <Route path="/account" element={<ProtectedRoute><Navigate to="/" /></ProtectedRoute>} /> 
             </Routes>
           </Layout>
-        </HashRouter>
+        </BrowserRouter>
       </CartProvider>
     </AuthProvider>
   );

@@ -1,7 +1,6 @@
-
 import React, { useState, useEffect } from 'react';
-import { Link, useLocation } from 'react-router-dom';
-import { ShoppingCart, Menu, X, User as UserIcon, Mail, Phone, Facebook, Twitter, Instagram } from 'lucide-react';
+import { useLocation, Link } from 'react-router-dom';
+import { ShoppingCart, Menu, X, User as UserIcon, Mail, Phone, Facebook, Twitter, Instagram, LogOut } from 'lucide-react';
 import { useCart } from '../context/CartContext';
 import { useAuth } from '../context/AuthContext';
 
@@ -28,11 +27,10 @@ const Header = () => {
     { name: 'Haymaker', path: '/haymaker-info' },
   ];
 
-  // Specific colors extracted from requirements
   const actionLinks = [
     { 
       name: 'Online Shop', 
-      path: '/shop', 
+      path: '/shop',
       borderColor: 'border-[#534C3B]', 
       textColor: 'text-[#534C3B]', 
       hoverBg: 'hover:bg-[#534C3B]' 
@@ -62,14 +60,13 @@ const Header = () => {
 
   const isActive = (path: string) => location.pathname === path;
 
-  // Determine dashboard link
   const getDashboardLink = () => {
     if (!user) return '/login';
-    return user.role === 'merchant' ? '/dashboard/merchant' : '/dashboard/customer';
+    return (user.role === 'merchant' || user.role === 'admin') ? '/dashboard/merchant' : '/dashboard/customer';
   };
 
   return (
-    <div className="flex flex-col w-full z-50 fixed top-0 left-0 right-0 font-sans">
+    <div className="flex flex-col w-full z-[9998] fixed top-0 left-0 right-0 font-sans">
       {/* Top Bar - Sleek Dark Design */}
       <div className={`bg-[#0F172A] text-slate-300 transition-all duration-300 overflow-hidden ${isScrolled ? 'h-0 py-0' : 'h-10 py-2'} hidden lg:block`}>
         <div className="max-w-[1480px] mx-auto px-6 lg:px-8 flex justify-between items-center text-[11px] font-semibold tracking-wide h-full uppercase">
@@ -107,29 +104,29 @@ const Header = () => {
       >
         <div className="max-w-[1480px] mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex justify-between items-center gap-8">
-            {/* Logo */}
-            <Link to="/" className="flex-shrink-0 relative z-20">
+            {/* Logo - native anchor for ngrok compatibility */}
+            <a href="/" className="flex-shrink-0 relative z-20">
               <img 
                 src="https://nordicski.net/wp-content/uploads/2025/11/Frame-71.svg" 
                 alt="Nordic Peak Outfitters" 
                 className={`w-auto object-contain transition-all duration-300 ${isScrolled ? 'h-12' : 'h-16 lg:h-20'}`}
               />
-            </Link>
+            </a>
 
             {/* Desktop Nav */}
             <div className="hidden xl:flex items-center justify-end flex-1 gap-6">
               {/* Text Links */}
               <nav className="flex items-center gap-8 mr-4">
                 {navLinks.map((link) => (
-                  <Link
+                  <a
                     key={link.path}
-                    to={link.path}
+                    href={link.path}
                     className={`text-base font-bold uppercase tracking-wider transition-colors relative after:content-[''] after:absolute after:bottom-[-4px] after:left-0 after:w-0 after:h-0.5 after:bg-[#B7410E] after:transition-all hover:after:w-full ${
                       isActive(link.path) ? 'text-[#B7410E] after:w-full' : 'text-slate-600 hover:text-[#B7410E]'
                     }`}
                   >
                     {link.name}
-                  </Link>
+                  </a>
                 ))}
               </nav>
               
@@ -138,9 +135,9 @@ const Header = () => {
               {/* Action Buttons */}
               <div className="flex items-center gap-3">
                 {actionLinks.map((link) => (
-                  <Link
+                  <a
                     key={link.path}
-                    to={link.path}
+                    href={link.path}
                     className={`
                       text-sm font-extrabold px-6 py-3.5 rounded-full border-2 
                       transition-all duration-300 whitespace-nowrap uppercase tracking-wide
@@ -149,7 +146,7 @@ const Header = () => {
                     `}
                   >
                     {link.name}
-                  </Link>
+                  </a>
                 ))}
               </div>
             </div>
@@ -157,27 +154,41 @@ const Header = () => {
             {/* Mobile/Tablet Icons */}
             <div className="flex items-center gap-6 xl:ml-0">
               {user ? (
-                <div className="hidden md:flex items-center gap-3 border-l border-slate-200 pl-6">
-                    <Link to={getDashboardLink()} className="text-xs font-bold text-slate-800 block hover:text-[#B7410E]">
-                      {user.name} 
-                      <span className="block text-[9px] text-slate-400 font-normal uppercase">{user.role}</span>
-                    </Link>
-                    <button onClick={logout} className="text-slate-400 hover:text-red-500"><UserIcon className="h-5 w-5" /></button>
+                <div className="hidden md:flex items-center gap-2 border-l border-slate-200 pl-5">
+                  <Link
+                    to={getDashboardLink()}
+                    className="flex items-center gap-3 min-w-0 rounded-xl px-4 py-2.5 bg-slate-50 hover:bg-slate-100 border border-slate-200 hover:border-[#B7410E]/40 transition-all group"
+                  >
+                    <div className="flex-shrink-0 w-9 h-9 rounded-full bg-[#B7410E]/10 flex items-center justify-center text-[#B7410E] group-hover:bg-[#B7410E]/20">
+                      <UserIcon className="h-4 w-4" />
+                    </div>
+                    <div className="min-w-0 text-left">
+                      <span className="block text-sm font-bold text-slate-800 truncate group-hover:text-[#B7410E]">{user.name}</span>
+                      <span className="block text-[10px] text-slate-500 font-medium uppercase tracking-wider">{user.role}</span>
+                    </div>
+                  </Link>
+                  <button
+                    onClick={() => logout()}
+                    className="p-2.5 rounded-lg text-slate-400 hover:text-red-500 hover:bg-red-50 transition-colors"
+                    title="Sign out"
+                  >
+                    <LogOut className="h-5 w-5" />
+                  </button>
                 </div>
               ) : (
-                <Link to="/login" className="text-slate-600 hover:text-[#B7410E] transition-colors hidden md:block">
-                  <UserIcon className="h-5 w-5" />
+                <Link to="/login" className="hidden md:flex items-center gap-2 rounded-xl px-4 py-2.5 border-2 border-slate-200 text-slate-600 hover:border-[#B7410E] hover:text-[#B7410E] transition-colors font-bold text-sm">
+                  <UserIcon className="h-5 w-5" /> Log in
                 </Link>
               )}
               
-              <Link to="/cart" className="relative text-slate-600 hover:text-[#B7410E] transition-colors group">
+              <a href="/cart" className="relative text-slate-600 hover:text-[#B7410E] transition-colors group">
                 <ShoppingCart className="h-6 w-6" />
                 {itemCount > 0 && (
                   <span className="absolute -top-1.5 -right-1.5 bg-[#B7410E] text-white text-[10px] font-bold h-4 w-4 flex items-center justify-center rounded-full shadow-sm ring-2 ring-white">
                     {itemCount}
                   </span>
                 )}
-              </Link>
+              </a>
 
               {/* Mobile Menu Button */}
               <button
@@ -197,14 +208,14 @@ const Header = () => {
               <div className="space-y-2">
                 <p className="text-xs font-bold text-slate-400 uppercase tracking-widest mb-4">Menu</p>
                 {navLinks.map((link) => (
-                  <Link
+                  <a
                     key={link.path}
-                    to={link.path}
+                    href={link.path}
                     onClick={() => setIsMenuOpen(false)}
                     className="block text-2xl font-bold font-display text-slate-800 hover:text-[#B7410E] py-2"
                   >
                     {link.name}
-                  </Link>
+                  </a>
                 ))}
               </div>
 
@@ -214,7 +225,9 @@ const Header = () => {
                     <Link to={getDashboardLink()} onClick={() => setIsMenuOpen(false)} className="flex items-center gap-3 text-lg font-bold text-[#B7410E] mb-2">
                        <UserIcon className="h-5 w-5" /> Dashboard ({user.role})
                     </Link>
-                    <button onClick={() => { logout(); setIsMenuOpen(false); }} className="text-sm font-medium text-red-500">Sign Out</button>
+                    <button onClick={() => { logout(); setIsMenuOpen(false); }} className="flex items-center gap-2 text-sm font-medium text-red-500 hover:text-red-600">
+                      <LogOut className="h-4 w-4" /> Sign Out
+                    </button>
                  </div>
               )}
 
@@ -222,14 +235,14 @@ const Header = () => {
                 <p className="text-xs font-bold text-slate-400 uppercase tracking-widest mb-2">Book Now</p>
                 <div className="grid grid-cols-1 gap-3">
                   {actionLinks.map((link) => (
-                    <Link
+                    <a
                       key={link.path}
-                      to={link.path}
+                      href={link.path}
                       onClick={() => setIsMenuOpen(false)}
                       className={`block w-full text-center py-4 rounded-xl font-bold border-2 text-sm uppercase tracking-wide ${link.borderColor} ${link.textColor}`}
                     >
                       {link.name}
-                    </Link>
+                    </a>
                   ))}
                 </div>
               </div>

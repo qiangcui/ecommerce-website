@@ -1,0 +1,40 @@
+# Database + ngrok. Run frontend+backend: npm run dev (from repo root)
+# Ngrok tunnels to frontend (port 3000); Vite proxies /api and /health to backend (4000).
+#
+# Start order: (1) npm run dev  (2) docker compose up -d
+# Set NGROK_AUTHTOKEN and NGROK_DOMAIN in .env (reserved domain at dashboard.ngrok.com).
+#
+services:
+  # PostgreSQL Database (app connects via localhost:5432 when running locally)
+  # schema.sql runs on first start (empty volume); backend also runs schema on startup
+  postgres:
+    image: postgres:15-alpine
+    container_name: ecommerce-postgres
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: ecommerce_web
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./backend/sql:/docker-entrypoint-initdb.d
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # ngrok – static public URL (frontend + API via Vite proxy)
+  # Tunnels to frontend (3000); /api and /health proxied to backend (4000).
+  ngrok:
+    image: ngrok/ngrok
+    container_name: ecommerce-ngrok
+    command: http host.docker.internal:3000 --domain=${NGROK_DOMAIN}
+    environment:
+      NGROK_AUTHTOKEN: ${NGROK_AUTHTOKEN}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+volumes:
+  postgres_data:

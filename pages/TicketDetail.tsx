@@ -1,13 +1,16 @@
 import React, { useState } from 'react';
-import { useParams, Link } from 'react-router-dom';
+import { useParams, Link, useNavigate } from 'react-router-dom';
 import { 
   ArrowLeft, Check, Calendar, Clock, MapPin, 
   AlertCircle, CheckCircle, Info 
 } from 'lucide-react';
 import { TICKET_PRODUCTS } from '../ticketsData';
+import { useCart } from '../context/CartContext';
 
 const TicketDetail = () => {
   const { id } = useParams<{ id: string }>();
+  const navigate = useNavigate();
+  const { addBookingToCart } = useCart();
   const ticket = TICKET_PRODUCTS.find(t => t.id === id);
   const [selectedQuantities, setSelectedQuantities] = useState<{[key: string]: number}>({});
   const [date, setDate] = useState('');
@@ -53,6 +56,29 @@ const TicketDetail = () => {
   
   const isFormValid = hasParticipants && 
                       (isDaily ? (date && formData.location && formData.fullName && formData.emergencyName && formData.emergencyPhone && formData.timeAgreement && formData.waiverConfirmed) : true);
+
+  const handleBookNow = () => {
+    if (!isFormValid) return;
+    ticket.prices.forEach(price => {
+      const qty = selectedQuantities[price.label] || 0;
+      if (qty > 0) {
+        addBookingToCart({
+          id: parseInt(ticket.id.replace(/\D/g, '0') || '1', 10) || 1,
+          name: `${ticket.name} — ${price.label}`,
+          category: ticket.category,
+          price: price.price,
+          image: 'https://picsum.photos/400/300?random=ticket',
+          description: ticket.description,
+          rating: 0,
+          reviews: 0,
+          quantity: qty,
+          bookingDate: isDaily ? date : undefined,
+          bookingType: 'tickets',
+        });
+      }
+    });
+    navigate('/cart');
+  };
 
   return (
     <div className="bg-white min-h-screen pb-20">
@@ -276,6 +302,8 @@ const TicketDetail = () => {
                       </div>
                       
                       <button 
+                        type="button"
+                        onClick={handleBookNow}
                         disabled={!isFormValid}
                         className={`w-full py-4 rounded-xl font-bold text-center transition-all shadow-lg ${
                            isFormValid 

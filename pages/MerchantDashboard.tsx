@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useNavigate } from 'react-router-dom';
 import { 
@@ -6,11 +6,13 @@ import {
   LogOut, Plus, Edit2, Trash2, Search, TrendingUp, Package,
   ChevronDown, Save, X
 } from 'lucide-react';
-import { PRODUCTS } from '../data';
 import { Product } from '../types';
+
+const DEFAULT_IMAGE = 'https://picsum.photos/400/300?random=shop';
 
 interface Order {
   id: string;
+  dbId: number;
   customer: string;
   date: string;
   amount: number;
@@ -28,32 +30,101 @@ interface Customer {
   status: string;
 }
 
+function mapOrderRow(row: { id: number; order_number: string; customer_name: string | null; customer_email: string; created_at: string; total: number; status: string; line_items?: unknown }): Order {
+  const items = Array.isArray(row.line_items) ? row.line_items : [];
+  return {
+    id: row.order_number,
+    dbId: row.id,
+    customer: row.customer_name || row.customer_email || '—',
+    date: new Date(row.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }),
+    amount: (row.total || 0) / 100,
+    status: (row.status || 'pending').charAt(0).toUpperCase() + (row.status || '').slice(1),
+    items: items.length || 1,
+  };
+}
+
+function mapCustomerRow(row: { email: string; name: string; order_count: number; total_spent: number; first_order_at: string }, index: number): Customer {
+  const status = row.order_count >= 10 ? 'VIP' : row.order_count >= 2 ? 'Active' : 'New';
+  return {
+    id: index + 1,
+    name: row.name,
+    email: row.email,
+    joinDate: new Date(row.first_order_at).toLocaleDateString('en-US', { month: 'short', day: '2-digit', year: 'numeric' }),
+    orders: row.order_count,
+    spent: row.total_spent,
+    status,
+  };
+}
+
 const MerchantDashboard = () => {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState('overview');
 
-  // --- State Management for Mock Data ---
-  const [inventory, setInventory] = useState<Product[]>(PRODUCTS);
-  
-  const [orders, setOrders] = useState<Order[]>([
-    { id: '#1001', customer: 'Alex Johnson', date: '2025-02-04', amount: 450.00, status: 'Pending', items: 3 },
-    { id: '#1002', customer: 'Sarah Smith', date: '2025-02-03', amount: 120.50, status: 'Processing', items: 1 },
-    { id: '#1003', customer: 'Mike Brown', date: '2025-02-02', amount: 89.99, status: 'Shipped', items: 2 },
-    { id: '#1004', customer: 'Emily Davis', date: '2025-02-01', amount: 215.00, status: 'Delivered', items: 1 },
-    { id: '#1005', customer: 'Chris Wilson', date: '2025-01-30', amount: 35.00, status: 'Delivered', items: 1 },
-    { id: '#1006', customer: 'Jessica Taylor', date: '2025-01-28', amount: 560.00, status: 'Cancelled', items: 4 },
-    { id: '#1007', customer: 'David Miller', date: '2025-01-28', amount: 12.99, status: 'Delivered', items: 1 },
-  ]);
+  const [orders, setOrders] = useState<Order[]>([]);
+  const [customers, setCustomers] = useState<Customer[]>([]);
+  const [inventory, setInventory] = useState<Product[]>([]);
+  const [categories, setCategories] = useState<string[]>(['Uncategorized', 'Skis', 'Boots', 'Poles', 'Apparel', 'Accessories']);
+  const [stats, setStats] = useState<{ count: number; revenue: number }>({ count: 0, revenue: 0 });
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
-  const [customers, setCustomers] = useState<Customer[]>([
-    { id: 1, name: 'Alex Johnson', email: 'alex@example.com', joinDate: 'Nov 15, 2024', orders: 5, spent: 1250.00, status: 'Active' },
-    { id: 2, name: 'Sarah Smith', email: 'sarah@example.com', joinDate: 'Dec 01, 2024', orders: 2, spent: 340.50, status: 'Active' },
-    { id: 3, name: 'Mike Brown', email: 'mike@example.com', joinDate: 'Jan 10, 2025', orders: 1, spent: 89.99, status: 'New' },
-    { id: 4, name: 'Emily Davis', email: 'emily@example.com', joinDate: 'Sep 20, 2023', orders: 12, spent: 2400.00, status: 'VIP' },
-    { id: 5, name: 'Jessica Taylor', email: 'jess@example.com', joinDate: 'Jan 05, 2025', orders: 1, spent: 560.00, status: 'Inactive' },
-    { id: 6, name: 'David Miller', email: 'david@example.com', joinDate: 'Feb 01, 2025', orders: 1, spent: 12.99, status: 'New' },
-  ]);
+  const fetchData = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const opts = { credentials: 'include' as const };
+      const [ordersRes, statsRes, customersRes, itemsRes, categoriesRes] = await Promise.all([
+        fetch('/api/dashboard/ecommerce/orders?limit=100', opts),
+        fetch('/api/dashboard/ecommerce/stats', opts),
+        fetch('/api/dashboard/ecommerce/customers?limit=100', opts),
+        fetch('/api/dashboard/clover/items?limit=100', opts),
+        fetch('/api/dashboard/product-categories', opts),
+      ]);
+      if (!ordersRes.ok) throw new Error('Failed to load orders');
+      if (!statsRes.ok) throw new Error('Failed to load stats');
+      const ordersData = await ordersRes.json();
+      const statsData = await statsRes.json();
+      setOrders((ordersData.orders || []).map(mapOrderRow));
+      setStats({ count: statsData.count ?? 0, revenue: statsData.revenue ?? 0 });
+      if (customersRes.ok) {
+        const custData = await customersRes.json();
+        setCustomers((custData.customers || []).map(mapCustomerRow));
+      } else {
+        setCustomers([]);
+      }
+      if (itemsRes.ok) {
+        const itemsData = await itemsRes.json();
+        const elements = itemsData.items || [];
+        setInventory(elements.map((i: { id?: string; name?: string; price?: number; category?: string; image?: string | null; description?: string | null; clover_id?: string | null }, idx: number) => ({
+          id: parseInt(String(i.id), 10) || idx + 1,
+          name: i.name || 'Product',
+          category: i.category || 'Uncategorized',
+          price: ((i.price ?? 0) / 100),
+          image: i.image || DEFAULT_IMAGE,
+          description: i.description || '',
+          rating: 0,
+          reviews: 0,
+          cloverId: i.clover_id ?? i.id,
+        })));
+      } else {
+        setInventory([]);
+      }
+      if (categoriesRes.ok) {
+        const catData = await categoriesRes.json();
+        const names = (catData.categories || []).map((c: { name?: string }) => c.name).filter(Boolean);
+        if (names.length > 0) setCategories(names);
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Failed to load data');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchData();
+  }, [fetchData]);
 
   // --- Editing State ---
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
@@ -67,7 +138,7 @@ const MerchantDashboard = () => {
     navigate('/login');
   };
 
-  // Product Handlers
+  // Product Handlers (Clover)
   const handleAddProduct = () => {
     const newId = Math.max(...inventory.map(p => p.id), 0) + 1;
     const newProduct: Product = {
@@ -81,31 +152,93 @@ const MerchantDashboard = () => {
       reviews: 0
     };
     setInventory([newProduct, ...inventory]);
-    setEditingProduct(newProduct); // Auto open edit for new product
+    setEditingProduct(newProduct);
   };
 
-  const handleDeleteProduct = (id: number) => {
-    if(window.confirm('Are you sure you want to delete this product?')) {
-      setInventory(inventory.filter(p => p.id !== id));
+  const handleDeleteProduct = async (id: number) => {
+    if (!window.confirm('Are you sure you want to delete this product?')) return;
+    const item = inventory.find(p => p.id === id) as Product & { cloverId?: string };
+    const cloverId = item?.cloverId ?? String(id);
+    try {
+      const res = await fetch(`/api/dashboard/clover/items/${cloverId}`, { method: 'DELETE', credentials: 'include' });
+      if (res.ok) {
+        setInventory(inventory.filter(p => p.id !== id));
+      } else {
+        alert('Failed to delete product');
+      }
+    } catch {
+      alert('Failed to delete product');
     }
   };
 
-  const handleUpdateProduct = (e: React.FormEvent) => {
+  const handleUpdateProduct = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingProduct) return;
-    setInventory(inventory.map(p => p.id === editingProduct.id ? editingProduct : p));
-    setEditingProduct(null);
+    const ep = editingProduct as Product & { cloverId?: string };
+    const isNew = !ep.cloverId;
+    const body = {
+      name: editingProduct.name,
+      price: Math.round(editingProduct.price * 100),
+      category: editingProduct.category,
+      description: editingProduct.description,
+    };
+    try {
+      let res: Response;
+      if (isNew) {
+        res = await fetch('/api/dashboard/clover/items', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
+          body: JSON.stringify(body),
+        });
+      } else {
+        res = await fetch(`/api/dashboard/clover/items/${ep.cloverId}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
+          body: JSON.stringify(body),
+        });
+      }
+      if (res.ok) {
+        if (isNew) {
+          // Refresh inventory to get the new item with its Clover id
+          await fetchData();
+        } else {
+          setInventory(inventory.map(p => p.id === editingProduct.id ? editingProduct : p));
+        }
+        setEditingProduct(null);
+      } else {
+        const err = await res.json().catch(() => ({}));
+        alert(err.error || 'Failed to update product');
+      }
+    } catch {
+      alert('Failed to update product');
+    }
   };
 
   // Order Handlers
   const handleDeleteOrder = (id: string) => {
-    if(window.confirm('Delete this order record?')) {
-      setOrders(orders.filter(o => o.id !== id));
-    }
+    alert('Order deletion is not supported. Contact support if needed.');
   };
 
-  const handleStatusChange = (id: string, newStatus: string) => {
-    setOrders(orders.map(o => o.id === id ? { ...o, status: newStatus } : o));
+  const handleStatusChange = async (id: string, newStatus: string) => {
+    const order = orders.find(o => o.id === id);
+    if (!order) return;
+    try {
+      const res = await fetch(`/api/dashboard/ecommerce/orders/${order.dbId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ status: newStatus.toLowerCase() }),
+      });
+      if (res.ok) {
+        setOrders(orders.map(o => o.id === id ? { ...o, status: newStatus } : o));
+      } else {
+        alert('Failed to update status');
+      }
+    } catch {
+      alert('Failed to update status');
+    }
   };
 
   const handleUpdateOrder = (e: React.FormEvent) => {
@@ -115,50 +248,52 @@ const MerchantDashboard = () => {
     setEditingOrder(null);
   };
 
-  // Customer Handlers
-  const handleDeleteCustomer = (id: number) => {
-    if(window.confirm('Remove this customer?')) {
-      setCustomers(customers.filter(c => c.id !== id));
-    }
+  // Customer Handlers (read-only - derived from orders)
+  const handleDeleteCustomer = () => {
+    alert('Customers are derived from orders and cannot be deleted.');
   };
 
   const handleAddCustomer = () => {
-     const newId = Math.max(...customers.map(c => c.id), 0) + 1;
-     const newCustomer: Customer = {
-       id: newId,
-       name: "New User",
-       email: `user${newId}@example.com`,
-       joinDate: new Date().toLocaleDateString('en-US', { month: 'short', day: '2-digit', year: 'numeric' }),
-       orders: 0,
-       spent: 0,
-       status: "New"
-     };
-     setCustomers([newCustomer, ...customers]);
-     setEditingCustomer(newCustomer);
+    alert('Customers are added automatically when they place orders.');
   };
 
   const handleUpdateCustomer = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!editingCustomer) return;
-    setCustomers(customers.map(c => c.id === editingCustomer.id ? editingCustomer : c));
+    alert('Customer details are derived from orders.');
     setEditingCustomer(null);
   };
 
 
-  if (!user || user.role !== 'merchant') {
+  if (!user || (user.role !== 'merchant' && user.role !== 'admin')) {
     return <div className="p-8 text-center">Access Denied</div>;
   }
 
-  // Calculate dynamic stats
-  const totalRevenue = orders.reduce((acc, curr) => curr.status !== 'Cancelled' ? acc + curr.amount : acc, 0);
+  const totalRevenue = (stats.revenue || 0) / 100;
   const activeOrdersCount = orders.filter(o => ['Pending', 'Processing'].includes(o.status)).length;
 
-  const stats = [
-    { title: "Total Revenue", value: `$${totalRevenue.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2})}`, trend: "+12%", icon: DollarSign, color: "text-green-600", bg: "bg-green-50" },
-    { title: "Active Orders", value: activeOrdersCount.toString(), trend: "+5%", icon: ShoppingBag, color: "text-blue-600", bg: "bg-blue-50" },
-    { title: "Total Customers", value: customers.length.toString(), trend: "+18%", icon: Users, color: "text-purple-600", bg: "bg-purple-50" },
-    { title: "Products", value: inventory.length.toString(), trend: "+2", icon: Package, color: "text-orange-600", bg: "bg-orange-50" },
+  const statsDisplay = [
+    { title: "Total Revenue", value: `$${totalRevenue.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2})}`, trend: "", icon: DollarSign, color: "text-green-600", bg: "bg-green-50" },
+    { title: "Active Orders", value: activeOrdersCount.toString(), trend: "", icon: ShoppingBag, color: "text-blue-600", bg: "bg-blue-50" },
+    { title: "Total Customers", value: customers.length.toString(), trend: "", icon: Users, color: "text-purple-600", bg: "bg-purple-50" },
+    { title: "Products", value: inventory.length.toString(), trend: "", icon: Package, color: "text-orange-600", bg: "bg-orange-50" },
   ];
+
+  if (loading) {
+    return (
+      <div className="bg-slate-50 min-h-screen flex items-center justify-center">
+        <p className="text-slate-500 font-medium">Loading dashboard…</p>
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="bg-slate-50 min-h-screen flex flex-col items-center justify-center gap-4">
+        <p className="text-red-500 font-medium">{error}</p>
+        <button onClick={fetchData} className="px-4 py-2 bg-primary text-white rounded-lg font-bold hover:bg-slate-800">Retry</button>
+      </div>
+    );
+  }
 
   return (
     <div className="bg-slate-50 min-h-screen relative">
@@ -227,7 +362,7 @@ const MerchantDashboard = () => {
               <>
                 {/* Stats Grid */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                  {stats.map((stat, i) => (
+                  {statsDisplay.map((stat, i) => (
                     <div key={i} className="bg-white p-6 rounded-xl shadow-sm border border-slate-200 hover:shadow-md transition-shadow">
                       <div className="flex justify-between items-start mb-4">
                         <div className={`p-3 rounded-xl ${stat.bg} ${stat.color}`}>
@@ -549,11 +684,9 @@ const MerchantDashboard = () => {
                        onChange={e => setEditingProduct({...editingProduct, category: e.target.value})}
                        className="w-full bg-slate-50 border border-slate-200 rounded-lg p-3 text-sm focus:ring-primary focus:border-primary outline-none"
                     >
-                       <option>Skis</option>
-                       <option>Boots</option>
-                       <option>Poles</option>
-                       <option>Apparel</option>
-                       <option>Accessories</option>
+                       {categories.map((c) => (
+                         <option key={c} value={c}>{c}</option>
+                       ))}
                     </select>
                  </div>
               </div>

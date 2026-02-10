@@ -13,7 +13,7 @@ const ProductCard: React.FC<ProductCardProps> = ({ product }) => {
 
   return (
     <div className="group relative bg-white rounded-2xl transition-all duration-300 hover:shadow-xl hover:-translate-y-1 overflow-hidden h-full flex flex-col">
-      <Link to={`/product/${product.id}`} className="relative block overflow-hidden aspect-[4/3] bg-gray-50">
+      <Link to={`/product/${product.slug ?? product.id}`} className="relative block overflow-hidden aspect-[4/3] bg-gray-50">
         <img
           src={product.image}
           alt={product.name}
@@ -43,7 +43,7 @@ const ProductCard: React.FC<ProductCardProps> = ({ product }) => {
            </div>
         </div>
         
-        <Link to={`/product/${product.id}`} className="block mt-1 mb-2">
+        <Link to={`/product/${product.slug ?? product.id}`} className="block mt-1 mb-2">
           <h3 className="text-lg font-bold text-slate-900 group-hover:text-accent transition-colors font-display leading-tight">
             {product.name}
           </h3>

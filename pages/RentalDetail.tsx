@@ -1,13 +1,16 @@
 import React, { useState } from 'react';
-import { useParams, Link } from 'react-router-dom';
+import { useParams, Link, useNavigate } from 'react-router-dom';
 import { 
   ArrowLeft, Check, Calendar, Clock, MapPin, 
   AlertCircle, ChevronDown, CheckCircle, Info, ExternalLink, CreditCard 
 } from 'lucide-react';
 import { RENTAL_PRODUCTS } from '../rentalsData';
+import { useCart } from '../context/CartContext';
 
 const RentalDetail = () => {
   const { id } = useParams<{ id: string }>();
+  const navigate = useNavigate();
+  const { addBookingToCart } = useCart();
   const rental = RENTAL_PRODUCTS.find(r => r.id === id);
   const [selectedQuantities, setSelectedQuantities] = useState<{[key: string]: number}>({});
   const [pickupDate, setPickupDate] = useState('');
@@ -79,6 +82,28 @@ const RentalDetail = () => {
                   formData.waiverConfirmed;
   }
 
+  const handleBookNow = () => {
+    if (!isFormValid) return;
+    rental.prices.forEach(price => {
+      const qty = selectedQuantities[price.label] || 0;
+      if (qty > 0) {
+        addBookingToCart({
+          id: parseInt(rental.id.replace(/\D/g, '0') || '1', 10) || 1,
+          name: `${rental.name} — ${price.label}`,
+          category: rental.type === 'daily' ? 'Daily Rental' : 'Seasonal Rental',
+          price: price.price,
+          image: 'https://picsum.photos/400/300?random=rental',
+          description: rental.description,
+          rating: 0,
+          reviews: 0,
+          quantity: qty,
+          bookingDate: pickupDate,
+          bookingType: 'rentals',
+        });
+      }
+    });
+    navigate('/cart');
+  };
 
   return (
     <div className="bg-white min-h-screen pb-20">
@@ -459,6 +484,8 @@ const RentalDetail = () => {
                       </div>
                       
                       <button 
+                        type="button"
+                        onClick={handleBookNow}
                         disabled={!isFormValid}
                         className={`w-full py-4 rounded-xl font-bold text-center transition-all shadow-lg ${
                            isFormValid 

@@ -4,8 +4,9 @@ import { CartItem, Product } from '../types';
 interface CartContextType {
   cart: CartItem[];
   addToCart: (product: Product) => void;
-  removeFromCart: (productId: number) => void;
-  updateQuantity: (productId: number, quantity: number) => void;
+  addBookingToCart: (item: Omit<CartItem, 'quantity'> & { quantity?: number }) => void;
+  removeFromCart: (productIdOrCartItemId: number | string) => void;
+  updateQuantity: (productIdOrCartItemId: number | string, quantity: number) => void;
   clearCart: () => void;
   cartTotal: number;
   itemCount: number;
@@ -20,26 +21,47 @@ interface CartProviderProps {
 export const CartProvider = ({ children }: CartProviderProps) => {
   const [cart, setCart] = useState<CartItem[]>([]);
 
+  const productKey = (p: Product) => p.slug ?? String(p.id);
+  const matchesProduct = (item: CartItem, p: Product) =>
+    !item.cartItemId && (item.slug || p.slug ? productKey(item) === productKey(p) : item.id === p.id);
+
   const addToCart = (product: Product) => {
     setCart(prev => {
-      const existing = prev.find(item => item.id === product.id);
+      const existing = prev.find(item => matchesProduct(item, product));
       if (existing) {
         return prev.map(item =>
-          item.id === product.id ? { ...item, quantity: item.quantity + 1 } : item
+          matchesProduct(item, product) ? { ...item, quantity: item.quantity + 1 } : item
         );
       }
       return [...prev, { ...product, quantity: 1 }];
     });
   };
 
-  const removeFromCart = (productId: number) => {
-    setCart(prev => prev.filter(item => item.id !== productId));
+  const addBookingToCart = (item: Omit<CartItem, 'quantity'> & { quantity?: number }) => {
+    const cartItem: CartItem = {
+      ...item,
+      quantity: item.quantity ?? 1,
+      cartItemId: item.cartItemId ?? `booking-${Date.now()}-${Math.random().toString(36).slice(2)}`,
+    };
+    setCart(prev => [...prev, cartItem]);
   };
 
-  const updateQuantity = (productId: number, quantity: number) => {
+  const removeFromCart = (productIdOrCartItemId: number | string) => {
+    setCart(prev => prev.filter(item => {
+      if (typeof productIdOrCartItemId === 'string') return item.cartItemId !== productIdOrCartItemId;
+      return item.cartItemId ? true : item.id !== productIdOrCartItemId;
+    }));
+  };
+
+  const updateQuantity = (productIdOrCartItemId: number | string, quantity: number) => {
     if (quantity < 1) return;
     setCart(prev =>
-      prev.map(item => (item.id === productId ? { ...item, quantity } : item))
+      prev.map(item => {
+        const matches = typeof productIdOrCartItemId === 'string'
+          ? item.cartItemId === productIdOrCartItemId
+          : !item.cartItemId && item.id === productIdOrCartItemId;
+        return matches ? { ...item, quantity } : item;
+      })
     );
   };
 
@@ -49,7 +71,7 @@ export const CartProvider = ({ children }: CartProviderProps) => {
   const itemCount = cart.reduce((sum, item) => sum + item.quantity, 0);
 
   return (
-    <CartContext.Provider value={{ cart, addToCart, removeFromCart, updateQuantity, clearCart, cartTotal, itemCount }}>
+    <CartContext.Provider value={{ cart, addToCart, addBookingToCart, removeFromCart, updateQuantity, clearCart, cartTotal, itemCount }}>
       {children}
     </CartContext.Provider>
   );

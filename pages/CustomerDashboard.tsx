@@ -1,24 +1,70 @@
-
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useNavigate } from 'react-router-dom';
 import { Package, User, MapPin, CreditCard, LogOut, ChevronRight, Clock } from 'lucide-react';
 
+interface OrderDisplay {
+  id: string;
+  date: string;
+  total: number;
+  status: string;
+  items: string;
+}
+
 const CustomerDashboard = () => {
-  const { user, logout } = useAuth();
+  const { user, logout, setUserFromApi } = useAuth();
   const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState('orders');
+  const [orders, setOrders] = useState<OrderDisplay[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [profile, setProfile] = useState({ firstName: '', lastName: '', phone: '', address: '' });
+  const [profileSaving, setProfileSaving] = useState(false);
+  const [profileMessage, setProfileMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+
+  useEffect(() => {
+    async function load() {
+      try {
+        const res = await fetch('/api/dashboard/ecommerce/orders?limit=50', { credentials: 'include' });
+        if (res.ok) {
+          const data = await res.json();
+          const rows = data.orders || [];
+          setOrders(rows.map((o: { order_number: string; created_at: string; total: number; status: string; line_items?: { name?: string }[] }) => {
+            const items = Array.isArray(o.line_items) ? o.line_items : [];
+            const itemNames = items.map((li: { name?: string }) => li.name).filter(Boolean).join(', ') || 'Order';
+            return {
+              id: o.order_number,
+              date: new Date(o.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }),
+              total: (o.total || 0) / 100,
+              status: (o.status || '').charAt(0).toUpperCase() + (o.status || '').slice(1),
+              items: itemNames,
+            };
+          }));
+        }
+      } catch {
+        setOrders([]);
+      } finally {
+        setLoading(false);
+      }
+    }
+    load();
+  }, []);
+
+  useEffect(() => {
+    if (user) {
+      const parts = (user.name || '').trim().split(/\s+/);
+      setProfile({
+        firstName: parts[0] || '',
+        lastName: user.last_name ?? parts.slice(1).join(' ') ?? '',
+        phone: user.phone ?? '',
+        address: user.address ?? '',
+      });
+    }
+  }, [user]);
 
   const handleLogout = () => {
     logout();
     navigate('/login');
   };
-
-  const mockOrders = [
-    { id: 'ORD-7782', date: 'Feb 4, 2025', total: 450.00, status: 'Shipped', items: 'Pro Skate Skis 3000' },
-    { id: 'ORD-7211', date: 'Jan 15, 2025', total: 65.00, status: 'Delivered', items: 'Ski Wax Kit' },
-    { id: 'ORD-6998', date: 'Dec 22, 2024', total: 185.00, status: 'Delivered', items: 'Thermal Nordic Jacket' },
-  ];
 
   if (!user || user.role !== 'customer') {
     return <div className="p-8 text-center">Access Denied</div>;
@@ -75,8 +121,13 @@ const CustomerDashboard = () => {
             {activeTab === 'orders' && (
               <div className="bg-white rounded-2xl shadow-sm border border-slate-100 p-8">
                 <h2 className="text-xl font-bold text-primary mb-6">Recent Orders</h2>
+                {loading ? (
+                  <p className="text-slate-500">Loading orders…</p>
+                ) : orders.length === 0 ? (
+                  <p className="text-slate-500">No orders yet. Place an order in the shop!</p>
+                ) : (
                 <div className="space-y-4">
-                  {mockOrders.map(order => (
+                  {orders.map(order => (
                     <div key={order.id} className="flex flex-col sm:flex-row items-center justify-between p-4 rounded-xl border border-slate-100 hover:border-slate-200 transition-all bg-slate-50/50">
                       <div className="mb-4 sm:mb-0 w-full sm:w-auto">
                         <div className="flex items-center gap-3 mb-1">
@@ -99,33 +150,94 @@ const CustomerDashboard = () => {
                     </div>
                   ))}
                 </div>
+                )}
               </div>
             )}
 
             {activeTab === 'profile' && (
               <div className="bg-white rounded-2xl shadow-sm border border-slate-100 p-8">
                 <h2 className="text-xl font-bold text-primary mb-6">Profile Details</h2>
-                <form className="space-y-6 max-w-lg">
+                <form
+                  className="space-y-6 max-w-lg"
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    setProfileMessage(null);
+                    setProfileSaving(true);
+                    try {
+                      const res = await fetch('/api/auth/me', {
+                        method: 'PATCH',
+                        headers: { 'Content-Type': 'application/json' },
+                        credentials: 'include',
+                        body: JSON.stringify({
+                          full_name: [profile.firstName, profile.lastName].filter(Boolean).join(' ').trim() || profile.firstName || user?.name,
+                          last_name: profile.lastName || null,
+                          phone: profile.phone || null,
+                          address: profile.address || null,
+                        }),
+                      });
+                      const data = await res.json();
+                      if (data.success && data.user) {
+                        setUserFromApi(data.user);
+                        setProfileMessage({ type: 'success', text: 'Profile saved.' });
+                      } else {
+                        setProfileMessage({ type: 'error', text: data.error || 'Failed to save' });
+                      }
+                    } catch {
+                      setProfileMessage({ type: 'error', text: 'Network error' });
+                    } finally {
+                      setProfileSaving(false);
+                    }
+                  }}
+                >
                   <div className="grid grid-cols-2 gap-4">
                     <div>
                       <label className="block text-xs font-bold text-slate-500 uppercase mb-2">First Name</label>
-                      <input type="text" defaultValue="Jane" className="w-full bg-slate-50 border border-slate-200 rounded-lg p-3 text-sm focus:ring-accent outline-none" />
+                      <input
+                        type="text"
+                        value={profile.firstName}
+                        onChange={e => setProfile(p => ({ ...p, firstName: e.target.value }))}
+                        className="w-full bg-slate-50 border border-slate-200 rounded-lg p-3 text-sm focus:ring-accent outline-none"
+                      />
                     </div>
                     <div>
                       <label className="block text-xs font-bold text-slate-500 uppercase mb-2">Last Name</label>
-                      <input type="text" defaultValue="Doe" className="w-full bg-slate-50 border border-slate-200 rounded-lg p-3 text-sm focus:ring-accent outline-none" />
+                      <input
+                        type="text"
+                        value={profile.lastName}
+                        onChange={e => setProfile(p => ({ ...p, lastName: e.target.value }))}
+                        className="w-full bg-slate-50 border border-slate-200 rounded-lg p-3 text-sm focus:ring-accent outline-none"
+                      />
                     </div>
                   </div>
                   <div>
                     <label className="block text-xs font-bold text-slate-500 uppercase mb-2">Email Address</label>
-                    <input type="email" defaultValue={user.email} disabled className="w-full bg-slate-100 border border-slate-200 rounded-lg p-3 text-sm text-slate-500 cursor-not-allowed" />
+                    <input type="email" value={user?.email ?? ''} disabled className="w-full bg-slate-100 border border-slate-200 rounded-lg p-3 text-sm text-slate-500 cursor-not-allowed" />
                   </div>
                   <div>
                     <label className="block text-xs font-bold text-slate-500 uppercase mb-2">Phone</label>
-                    <input type="tel" defaultValue="(555) 123-4567" className="w-full bg-slate-50 border border-slate-200 rounded-lg p-3 text-sm focus:ring-accent outline-none" />
+                    <input
+                      type="tel"
+                      value={profile.phone}
+                      onChange={e => setProfile(p => ({ ...p, phone: e.target.value }))}
+                      className="w-full bg-slate-50 border border-slate-200 rounded-lg p-3 text-sm focus:ring-accent outline-none"
+                    />
                   </div>
-                  <button className="px-6 py-3 bg-primary text-white rounded-xl font-bold text-sm hover:bg-slate-800 transition-colors">
-                    Save Changes
+                  <div>
+                    <label className="block text-xs font-bold text-slate-500 uppercase mb-2">Address</label>
+                    <textarea
+                      value={profile.address}
+                      onChange={e => setProfile(p => ({ ...p, address: e.target.value }))}
+                      rows={2}
+                      className="w-full bg-slate-50 border border-slate-200 rounded-lg p-3 text-sm focus:ring-accent outline-none"
+                    />
+                  </div>
+                  {profileMessage && (
+                    <p className={profileMessage.type === 'success' ? 'text-green-600 text-sm' : 'text-red-600 text-sm'}>
+                      {profileMessage.text}
+                    </p>
+                  )}
+                  <button type="submit" disabled={profileSaving} className="px-6 py-3 bg-primary text-white rounded-xl font-bold text-sm hover:bg-slate-800 transition-colors disabled:opacity-50">
+                    {profileSaving ? 'Saving…' : 'Save Changes'}
                   </button>
                 </form>
               </div>

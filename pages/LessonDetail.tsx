@@ -1,13 +1,16 @@
 import React, { useState } from 'react';
-import { useParams, Link } from 'react-router-dom';
+import { useParams, Link, useNavigate } from 'react-router-dom';
 import { 
   ArrowLeft, Check, Calendar, Clock, MapPin, 
   AlertCircle, CheckCircle, Info 
 } from 'lucide-react';
 import { LESSON_PRODUCTS } from '../lessonsData';
+import { useCart } from '../context/CartContext';
 
 const LessonDetail = () => {
   const { id } = useParams<{ id: string }>();
+  const navigate = useNavigate();
+  const { addBookingToCart } = useCart();
   const lesson = LESSON_PRODUCTS.find(l => l.id === id);
   const [selectedDate, setSelectedDate] = useState('');
   const [selectedTime, setSelectedTime] = useState('');
@@ -37,6 +40,25 @@ const LessonDetail = () => {
 
   const price = lesson.prices[0].price;
   const isFormValid = selectedDate && selectedTime && formData.fullName && formData.phone && formData.waiverConfirmed;
+
+  const handleBookNow = () => {
+    if (!isFormValid) return;
+    addBookingToCart({
+      id: parseInt(lesson.id.replace(/\D/g, '0') || '1', 10) || 1,
+      name: `${lesson.name} — ${selectedDate} ${selectedTime}`,
+      category: 'Lessons',
+      price,
+      image: 'https://picsum.photos/400/300?random=lesson',
+      description: lesson.description,
+      rating: 0,
+      reviews: 0,
+      quantity: 1,
+      bookingDate: selectedDate,
+      bookingTimeSlot: selectedTime,
+      bookingType: 'lessons',
+    });
+    navigate('/cart');
+  };
 
   return (
     <div className="bg-white min-h-screen pb-20">
@@ -227,6 +249,8 @@ const LessonDetail = () => {
                       </div>
                       
                       <button 
+                        type="button"
+                        onClick={handleBookNow}
                         disabled={!isFormValid}
                         className={`w-full py-4 rounded-xl font-bold text-center transition-all shadow-lg ${
                            isFormValid 

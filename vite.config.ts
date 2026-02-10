@@ -8,6 +8,11 @@ export default defineConfig(({ mode }) => {
       server: {
         port: 3000,
         host: '0.0.0.0',
+        allowedHosts: ['nonremedially-unparticipant-marica.ngrok-free.dev'],
+        proxy: {
+          '/api': { target: 'http://localhost:4000', changeOrigin: true },
+          '/health': { target: 'http://localhost:4000', changeOrigin: true },
+        },
       },
       plugins: [react()],
       define: {
